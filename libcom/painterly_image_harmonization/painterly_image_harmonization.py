@@ -152,7 +152,7 @@ class PainterlyHarmonizationModel:
         return preds
     
     @torch.no_grad()
-    def __call__(self, composite_image, composite_mask, sample_steps=50, strength=0.7, random_seed=None):
+    def __call__(self, composite_image, composite_mask, sample_steps=50, strength=0.2, random_seed=None):
         """
         Generating the harmonized image for the given composite image and the corresponding composite mask.
 

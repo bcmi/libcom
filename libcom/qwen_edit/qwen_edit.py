@@ -34,7 +34,7 @@ DEFAULT_LORA_FILES = {
     "photorealistic": "photorealistic-e15.safetensors",
 }
 
-
+# This rounds square condition images back to 1024 at the pipeline's 32px alignment.
 def _resolve_lora_path(model_type, lora_path, lora_paths):
     """Choose the adapter for one mode without silently reusing the other mode's LoRA."""
     if lora_paths is not None:
@@ -118,12 +118,10 @@ def _bucket(image):
     target_height = target_height // 32 * 32
     if min(target_width, target_height) < 32:
         raise ValueError(f"Image too small for training bucket: {image.size}")
-    scale = max(target_width / width, target_height / height)
-    resized_width, resized_height = round(width * scale), round(height * scale)
-    resized = image.resize((resized_width, resized_height), Image.Resampling.BICUBIC)
-    left = round((resized_width - target_width) / 2)
-    top = round((resized_height - target_height) / 2)
-    return resized.crop((left, top, left + target_width, top + target_height)), (scale, left, top)
+    scale_x = target_width / width
+    scale_y = target_height / height
+    resized = image.resize((target_width, target_height), Image.Resampling.BICUBIC)
+    return resized, (scale_x, scale_y)
 
 
 def _background_target_size(width, height):
@@ -153,43 +151,19 @@ def _background_with_box(image, bbox):
         raise ValueError(f"bbox is outside the background image: {bbox}")
     target_size = _background_target_size(width, height)
     normalized = image.resize(target_size, Image.Resampling.BICUBIC)
-    x1 = math.floor(x1 * target_size[0] / width)
-    x2 = math.ceil(x2 * target_size[0] / width)
-    y1 = math.floor(y1 * target_size[1] / height)
-    y2 = math.ceil(y2 * target_size[1] / height)
-    processed, (scale, left, top) = _bucket(normalized)
-    x1, x2 = round(x1 * scale) - left, round(x2 * scale) - left
-    y1, y2 = round(y1 * scale) - top, round(y2 * scale) - top
-    x1, x2 = max(0, x1), min(processed.width, x2)
-    y1, y2 = max(0, y1), min(processed.height, y2)
-    if x1 >= x2 or y1 >= y2:
-        raise ValueError("bbox vanished after the training crop")
-    line_width = max(3, round(min(processed.size) / 256))
-    pixels = np.asarray(processed)
-    red_channel = pixels[:, :, 0].astype(np.int16)
-    green_channel = pixels[:, :, 1].astype(np.int16)
-    blue_channel = pixels[:, :, 2].astype(np.int16)
-    red = ((red_channel >= 220) & (green_channel <= 60) &
-           (blue_channel <= 60) & (red_channel >= green_channel + 120) &
-           (red_channel >= blue_channel + 120))
-    strip = line_width + 2
-    top = red[y1:min(y2, y1 + strip), x1:x2].any(axis=0).mean()
-    bottom = red[max(y1, y2 - strip):y2, x1:x2].any(axis=0).mean()
-    left_edge = red[y1:y2, x1:min(x2, x1 + strip)].any(axis=1).mean()
-    right_edge = red[y1:y2, max(x1, x2 - strip):x2].any(axis=1).mean()
-    # A training crop can clip one rectangle edge at the image boundary.
-    if x1 == 0:
-        left_edge = 1.0
-    if y1 == 0:
-        top = 1.0
-    if x2 == processed.width:
-        right_edge = 1.0
-    if y2 == processed.height:
-        bottom = 1.0
-    if min(top, bottom, left_edge, right_edge) < 0.6:
-        ImageDraw.Draw(processed).rectangle(
-            (x1, y1, x2 - 1, y2 - 1), outline=(255, 0, 0), width=line_width
-        )
+    processed, _ = _bucket(normalized)
+    # Half-open target rectangle. Map directly to the final canvas.
+    x1 = x1 * processed.width // width
+    x2 = (x2 * processed.width + width - 1) // width
+    y1 = y1 * processed.height // height
+    y2 = (y2 * processed.height + height - 1) // height
+    stroke = max(3, round(min(processed.size) / 256))
+    # Pillow clips the unbounded outer rectangle at the image boundary.
+    # Clamping before drawing would move the stroke inside a touching box.
+    ImageDraw.Draw(processed).rectangle(
+        (x1 - stroke, y1 - stroke, x2 + stroke - 1, y2 + stroke - 1),
+        outline=(255, 0, 0), width=stroke,
+    )
     return processed
 
 
@@ -288,13 +262,13 @@ class QwenEditModel:
         if kwargs:
             raise TypeError(f"Unknown model options: {sorted(kwargs)}")
         import torch
-        from diffusers import QwenImage21Pipeline
+        from .pipeline import QwenEditPipeline
 
         self.model_type = model_type
         self.device = f"cuda:{device}" if isinstance(device, int) else str(device)
         if not self.device.startswith("cuda"):
             raise ValueError("QwenEditModel requires a CUDA device")
-        self.pipeline = QwenImage21Pipeline.from_pretrained(
+        self.pipeline = QwenEditPipeline.from_pretrained(
             str(model_path), dtype=torch.bfloat16, local_files_only=local_files_only
         )
         self.lora_report = load_lora(self.pipeline, lora_path, scale=scale,
@@ -361,6 +335,8 @@ class QwenEditModel:
             raise ValueError("Qwen-Image-2.1 was evaluated with guidance_scale=1.0")
         background = _bucket(_rgb(background_bbox))[0]
         foreground = _bucket(_rgb(white_foreground))[0]
+        if seed is None:
+            seed = int(torch.randint(0, 2**31 - 1, (1,)).item())
         results = []
         for index in range(num_samples):
             generator = torch.Generator(device=self.pipeline._execution_device).manual_seed(seed + index)
@@ -369,6 +345,7 @@ class QwenEditModel:
                 image=[background, foreground],
                 height=background.height,
                 width=background.width,
+                condition_image_sizes=(background.size, foreground.size),
                 num_inference_steps=sample_steps,
                 true_cfg_scale=guidance_scale,
                 generator=generator,

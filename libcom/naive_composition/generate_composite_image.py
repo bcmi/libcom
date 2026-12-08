@@ -19,6 +19,7 @@ def get_composite_image(foreground_image, foreground_mask, background_image, bbo
     Returns:
         composite_image (numpy.ndarray): Generated composite image with the same resolution as input background image.
         composite_mask (numpy.ndarray): Generated composite mask with the same resolution as composite image.
+            Grayscale mask values are preserved. For 'none', they are used as alpha values.
     
     Examples:
         >>> from libcom import get_composite_image
@@ -63,14 +64,13 @@ def get_composite_image(foreground_image, foreground_mask, background_image, bbo
 
 def crop_and_resize_foreground(fg_img, fg_mask, bbox):
     if fg_mask.shape[:2] != fg_img.shape[:2]:
-        fg_mask = np.array(Image.fromarray(fg_mask).resize((fg_img.shape[1], fg_img.shape[0]), Image.NEAREST))
+        fg_mask = np.array(Image.fromarray(fg_mask).resize((fg_img.shape[1], fg_img.shape[0]), Image.BICUBIC))
     fg_bbox = convert_mask_to_bbox(fg_mask)
     fg_region = fg_img[fg_bbox[1] : fg_bbox[3], fg_bbox[0] : fg_bbox[2]]
     x1, y1, x2, y2 = bbox
     fg_region = np.array(Image.fromarray(fg_region).resize((x2-x1, y2-y1), Image.BICUBIC))
     fg_mask   = fg_mask[fg_bbox[1] : fg_bbox[3], fg_bbox[0] : fg_bbox[2]]
-    fg_mask   = np.array(Image.fromarray(fg_mask).resize((x2-x1, y2-y1), Image.NEAREST))
-    fg_mask   = np.where(fg_mask > 127, 255, 0).astype(fg_img.dtype)
+    fg_mask   = np.array(Image.fromarray(fg_mask).resize((x2-x1, y2-y1), Image.BICUBIC))
     return fg_region, fg_mask 
 
 
@@ -80,21 +80,25 @@ def simple_composite_image(bg_img, fg_img, fg_mask, bbox):
     comp_mask = np.zeros((bg_img.shape[0], bg_img.shape[1]), dtype=np.uint8) 
     comp_mask[y1:y2, x1:x2] = fg_mask
     comp_img = bg_img.copy()
-    comp_img[y1:y2, x1:x2]  = np.where(fg_mask[:,:,np.newaxis]> 127, fg_region, comp_img[y1:y2, x1:x2])
+    norm_mask = (fg_mask.astype(np.float32) / 255)[:,:,np.newaxis]
+    comp_img[y1:y2, x1:x2] = (fg_region * norm_mask + comp_img[y1:y2, x1:x2] * (1-norm_mask)).astype(comp_img.dtype)
     return comp_img, comp_mask
     
     
-def gaussian_composite_image(bg_img, fg_img, fg_mask, bbox, kernel_size=15):
+def gaussian_composite_image(bg_img, fg_img, fg_mask, bbox, kernel_ratio=0.02):
+    """Blend with a feathered mask. The mask is resized to the bbox first, then blurred
+    with an odd kernel of about kernel_ratio * min(bbox width, bbox height) (suggested 1%-3%)."""
     if fg_mask.shape[:2] != fg_img.shape[:2]:
         fg_mask = np.array(Image.fromarray(fg_mask).resize((fg_img.shape[1], fg_img.shape[0]), Image.NEAREST))
-    fg_mask = cv2.GaussianBlur(255-fg_mask, (kernel_size, kernel_size), kernel_size/3.)
-    fg_mask = 255 - fg_mask
     fg_bbox = convert_mask_to_bbox(fg_mask)
     fg_region = fg_img[fg_bbox[1] : fg_bbox[3], fg_bbox[0] : fg_bbox[2]]
+    fg_mask   = fg_mask[fg_bbox[1] : fg_bbox[3], fg_bbox[0] : fg_bbox[2]]
     x1, y1, x2, y2 = bbox
     fg_region = np.array(Image.fromarray(fg_region).resize((x2-x1, y2-y1), Image.BICUBIC))
-    fg_mask   = fg_mask[fg_bbox[1] : fg_bbox[3], fg_bbox[0] : fg_bbox[2]]
     fg_mask   = np.array(Image.fromarray(fg_mask).resize((x2-x1, y2-y1), Image.BICUBIC))
+    kernel_size = max(3, int(round(kernel_ratio * min(x2-x1, y2-y1))) // 2 * 2 + 1)
+    # constant zero border treats the area outside the crop as background, so edges feather inward
+    fg_mask = cv2.GaussianBlur(fg_mask, (kernel_size, kernel_size), kernel_size/3., borderType=cv2.BORDER_CONSTANT)
     norm_mask = (fg_mask.astype(np.float32) / 255)[:,:,np.newaxis]
     
     comp_mask = np.zeros((bg_img.shape[0], bg_img.shape[1]), dtype=np.uint8) 
