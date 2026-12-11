@@ -88,7 +88,7 @@ class InharmoniousLocalizationModel:
             composite_image (str | numpy.ndarray): The path to composite image or the compposite image in ndarray form.
 
         Returns:
-            inharmonious_mask (np.array): The inharmonious mask.
+            numpy.ndarray: The inharmonious mask.
         
         """
         img = self.inputs_preprocess(composite_image)

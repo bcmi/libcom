@@ -112,7 +112,7 @@ class KontextBlendingHarmonizationModel:
     @torch.no_grad()
     def __call__(self, background_image, foreground_image, bbox, 
                  foreground_mask=None, prompt='put it here', 
-                 num_samples=1, sample_steps=28, guidance_scale=2.5, seed=321):
+                 num_samples=1, sample_steps=28, guidance_scale=2.5, random_seed=None):
         """
         Kontext based image blending and harmonization.
 
@@ -125,12 +125,15 @@ class KontextBlendingHarmonizationModel:
             num_samples (int): Number of images to be generated for each task. default: 1.
             sample_steps (int): Number of denoising steps. The recommended setting is 28 for FlowMatchEulerDiscreteScheduler. default: 28.
             guidance_scale (int): Scale in classifier-free guidance (minimum: 1; maximum: 20). default: 2.5.
-            seed (int): Random Seed is used to reproduce results and same seed will lead to same results. 
+            random_seed (int | None): Random seed for reproducibility; None leaves randomness unfixed.
 
         Returns:
-            composite_images (numpy.ndarray): Generated images with a shape of 512x512x3 or Nx512x512x3, where N indicates the number of generated images. 
+            numpy.ndarray: Generated images with a shape of 512x512x3 or Nx512x512x3, where N indicates the number of generated images. 
         """
         image = self.inputs_preprocess(background_image, foreground_image, bbox, foreground_mask)
+        generator = None
+        if random_seed is not None:
+            generator = torch.Generator(device=self.device).manual_seed(random_seed)
         comp_image_list = []
         for i in range(num_samples):
             comp_img = self.pipeline(
@@ -141,6 +144,7 @@ class KontextBlendingHarmonizationModel:
                 guidance_scale=guidance_scale,
                 num_inference_steps=sample_steps,
                 max_sequence_length=512,
+                generator=generator,
             ).images[0]
             comp_image_list.append(cv2.cvtColor(np.array(comp_img), cv2.COLOR_RGB2BGR))
         composite_images = np.stack(comp_image_list, axis=0)

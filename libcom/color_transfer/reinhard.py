@@ -12,7 +12,7 @@ def color_transfer(composite_image, composite_mask):
         composite_mask (str | numpy.ndarray): Mask of composite image which indicates the foreground object region in the composite image.
 
     Returns:
-        transfered image (numpy.ndarray): Transfered image with the same resolution as input image.
+        numpy.ndarray: Transfered image with the same resolution as input image.
     
     Examples:
         >>> from libcom import color_transfer

@@ -32,11 +32,17 @@ QWEN21_BASE_HF_ID = "Qwen/Qwen-Image-2.1"
 DEFAULT_LORA_FILES = {
     "artistic": "artistic-e15.safetensors",
     "photorealistic": "photorealistic-e15.safetensors",
+    "photorealistic-keeplight": "photorealistic-e15-keeplight.safetensors",
 }
 
 # This rounds square condition images back to 1024 at the pipeline's 32px alignment.
-def _resolve_lora_path(model_type, lora_path, lora_paths):
+def _resolve_lora_path(model_type, lora_path, lora_paths, keeplight=False):
     """Choose the adapter for one mode without silently reusing the other mode's LoRA."""
+    lora_mode = (
+        "photorealistic-keeplight"
+        if model_type == "photorealistic" and keeplight
+        else model_type
+    )
     if lora_paths is not None:
         if lora_path is not None:
             raise ValueError("Pass either lora_path or lora_paths, not both")
@@ -53,13 +59,16 @@ def _resolve_lora_path(model_type, lora_path, lora_paths):
         if not lora_path:
             raise ValueError("lora_path must be nonempty")
         return lora_path
-    variable = f"LIBCOM_QWEN21_{model_type.upper()}_LORA_PATH"
+    if lora_mode == "photorealistic-keeplight":
+        variable = "LIBCOM_QWEN21_PHOTOREALISTIC_KEEPLIGHT_LORA_PATH"
+    else:
+        variable = f"LIBCOM_QWEN21_{model_type.upper()}_LORA_PATH"
     selected = os.environ.get(variable)
     if not selected:
         # Fall back to the libcom pretrained-model downloader (BCMIZB repo).
         candidate = os.path.join(
             os.path.dirname(os.path.abspath(__file__)), 'pretrained_models',
-            DEFAULT_LORA_FILES[model_type],
+            DEFAULT_LORA_FILES[lora_mode],
         )
         try:
             from libcom.utils.model_download import download_pretrained_model
@@ -67,7 +76,7 @@ def _resolve_lora_path(model_type, lora_path, lora_paths):
         except Exception as error:
             raise ValueError(
                 f"Set lora_path, lora_paths[{model_type!r}], or {variable}; "
-                f"automatic download of {DEFAULT_LORA_FILES[model_type]} also failed: {error}"
+                f"automatic download of {DEFAULT_LORA_FILES[lora_mode]} also failed: {error}"
             ) from error
     return selected
 
@@ -190,32 +199,19 @@ def _white_foreground(image, mask):
 
 class QwenEditModel:
     """
-    Qwen-Image-2.1 based object insertion with mode-specific LoRA adapters.
-
-    The model inserts a foreground object into a specified background region and
-    can generate matching shadows and reflections. Use a clean background: the
-    model does not remove objects already present in the bounding box.
+    Qwen-Image-2.1 based object insertion with mode-specific LoRA adapters. The model inserts a foreground object into a specified background region and
+    can generate matching shadows and reflections.
 
     Args:
         device (int | str): CUDA device index or device string, such as 0 or
             ``"cuda:0"``. Default: 0.
         model_type (str): ``"photorealistic"`` or ``"artistic"``. Default:
             ``"photorealistic"``.
-        kwargs: Optional model settings:
-
-            - ``model_path`` (str | Path): Local base model path. Defaults to
-              ``LIBCOM_QWEN21_MODEL_PATH``, or the Hugging Face model
-              ``Qwen/Qwen-Image-2.1`` when unset.
-            - ``lora_path`` (str | Path): LoRA checkpoint for the selected mode.
-            - ``lora_paths`` (mapping): Maps model types to LoRA checkpoints.
-              Cannot be used together with ``lora_path``. Without either option,
-              the mode-specific ``LIBCOM_QWEN21_<MODE>_LORA_PATH`` environment
-              variable or the default downloaded checkpoint is used.
-            - ``lora_scale`` (float): LoRA scale. Default: 1.0.
-            - ``local_files_only`` (bool): Whether to use only local base model
-              files. Defaults to True for a local path and False otherwise.
-            - ``cpu_offload`` (bool): Offload model components to CPU when not
-              in use. Default: False.
+        keeplight (bool): In photorealistic mode, preserve the foreground
+            lighting by using ``photorealistic-e15-keeplight.safetensors``.
+            When False, use ``photorealistic-e15.safetensors``. Default: False.
+            Artistic mode ignores this option.
+        kwargs: Optional model settings. 
 
     Examples:
         >>> import cv2
@@ -227,7 +223,7 @@ class QwenEditModel:
         >>> foreground = sample + "foreground.png"
         >>> mask = sample + "foreground_mask.png"
         >>> bbox = [153, 563, 749, 870]
-        >>> result = net(background, foreground, bbox, foreground_mask=mask, seed=2511)
+        >>> result = net(background, foreground, bbox, foreground_mask=mask, random_seed=2511)
         >>> background_with_box = draw_bbox_on_image(background, bbox, color=(0, 0, 255))
         >>> grid_img = make_image_grid([background_with_box, foreground, result[0]])
         >>> cv2.imshow("Qwen Edit", grid_img)
@@ -235,18 +231,21 @@ class QwenEditModel:
 
     Expected result:
 
-    The grid shows the background with the red bounding box, the foreground,
-    and the generated composite from left to right. Generated details may vary.
-
     .. image:: _static/image/qwen_edit_result1.png
     """
 
-    def __init__(self, device=0, model_type="photorealistic", **kwargs):
+    def __init__(self, device=0, model_type="photorealistic", keeplight=False, **kwargs):
         if model_type not in PROMPTS:
             raise ValueError(f"model_type must be one of {tuple(PROMPTS)}")
+        if not isinstance(keeplight, bool):
+            raise TypeError("keeplight must be a bool")
         local_model_path = kwargs.pop("model_path", None) or os.environ.get("LIBCOM_QWEN21_MODEL_PATH")
-        lora_path = _resolve_lora_path(model_type, kwargs.pop("lora_path", None),
-                                       kwargs.pop("lora_paths", None))
+        lora_path = _resolve_lora_path(
+            model_type,
+            kwargs.pop("lora_path", None),
+            kwargs.pop("lora_paths", None),
+            keeplight=keeplight,
+        )
         scale = kwargs.pop("lora_scale", 1.0)
         if local_model_path:
             model_path = local_model_path
@@ -274,6 +273,7 @@ class QwenEditModel:
         self.lora_report = load_lora(self.pipeline, lora_path, scale=scale,
                                      adapter_name=f"qwen_edit_{model_type}")
         self.lora_report["model_type"] = model_type
+        self.lora_report["keeplight"] = bool(keeplight) if model_type == "photorealistic" else False
         if cpu_offload:
             gpu_id = int(self.device.split(":", 1)[1]) if ":" in self.device else 0
             self.pipeline.enable_model_cpu_offload(gpu_id=gpu_id)
@@ -288,7 +288,7 @@ class QwenEditModel:
 
     def __call__(self, background_image, foreground_image, bbox,
                  foreground_mask=None, prompt=None, num_samples=1,
-                 sample_steps=20, guidance_scale=1.0, seed=2511):
+                 sample_steps=20, guidance_scale=1.0, random_seed=None):
         """
         Insert the foreground object into the background.
 
@@ -306,7 +306,8 @@ class QwenEditModel:
             num_samples (int): Number of images to generate. Default: 1.
             sample_steps (int): Number of inference steps; only 20 is supported.
             guidance_scale (float): Guidance scale; only 1.0 is supported.
-            seed (int): Initial random seed; successive samples use seed + index.
+            random_seed (int | None): Initial seed; successive samples use seed + index.
+                None leaves randomness unfixed.
 
         Returns:
             numpy.ndarray: Generated uint8 BGR images of shape ``(N, H, W, 3)``.
@@ -318,13 +319,12 @@ class QwenEditModel:
         )
         return self.infer_prepared(
             background, foreground, prompt=prompt, num_samples=num_samples,
-            sample_steps=sample_steps, guidance_scale=guidance_scale, seed=seed
+            sample_steps=sample_steps, guidance_scale=guidance_scale, random_seed=random_seed
         )
 
     def infer_prepared(self, background_bbox, white_foreground, *,
                        prompt=None, num_samples=1, sample_steps=20,
-                       guidance_scale=1.0, seed=2511):
-        """Evaluate already prepared condition images without rebuilding them."""
+                       guidance_scale=1.0, random_seed=None):
         import torch
 
         if num_samples < 1:
@@ -335,11 +335,11 @@ class QwenEditModel:
             raise ValueError("Qwen-Image-2.1 was evaluated with guidance_scale=1.0")
         background = _bucket(_rgb(background_bbox))[0]
         foreground = _bucket(_rgb(white_foreground))[0]
-        if seed is None:
-            seed = int(torch.randint(0, 2**31 - 1, (1,)).item())
         results = []
         for index in range(num_samples):
-            generator = torch.Generator(device=self.pipeline._execution_device).manual_seed(seed + index)
+            generator = None
+            if random_seed is not None:
+                generator = torch.Generator(device=self.pipeline._execution_device).manual_seed(random_seed + index)
             output = self.pipeline(
                 prompt=prompt if prompt is not None else PROMPTS[self.model_type],
                 image=[background, foreground],

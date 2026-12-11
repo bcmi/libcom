@@ -108,7 +108,7 @@ class HarmonyScoreModel:
             composite_mask (str | numpy.ndarray): Mask of composite image which indicates the foreground object region in the composite image.
         
         Returns:
-            harmony_score (float): Predicted harmony score within [0,1] between background region and foreground region of the given composite image. Larger harmony score implies more harmonious composite image.
+            float: Predicted harmony score within [0,1] between background region and foreground region of the given composite image. Larger harmony score implies more harmonious composite image.
 
         """
         im, bg_mask, fg_mask = self.inputs_preprocess(composite_image, composite_mask)

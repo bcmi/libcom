@@ -22,8 +22,6 @@ from .source.PostProcessModel import PostProcess
 from .source.cldm.model import load_state_dict
 from .source.attention_processor import IPAttnProcessor, AttnProcessor
 
-seed_everything(42, verbose=False)
-
 def is_torch2_available():
     return hasattr(F, "scaled_dot_product_attention")
 
@@ -566,11 +564,6 @@ class ShadowGenerationModel:
         self.post_model.eval()
 
     def post_process(self, decoded, shadowfree_img, object_mask):
-        """
-        decoded: np.uint8 HWC [0-255] RGB
-        shadowfree_img: np.uint8 HWC [0-255] RGB
-        object_mask: np.uint8 HW [0-255]
-        """
         width, height = 512, 512
         decoded_512 = np.array(Image.fromarray(decoded).resize((width, height), Image.BICUBIC))
         shadowfree_img_512 = np.array(Image.fromarray(shadowfree_img).resize((width, height), Image.BICUBIC))
@@ -604,7 +597,7 @@ class ShadowGenerationModel:
         new_composite_512 = np.array(Image.fromarray(new_composite).resize((512,512), Image.BICUBIC))
         return new_composite_512
 
-    def __call__(self, shadowfree_img, object_mask, number=5):
+    def __call__(self, shadowfree_img, object_mask, number=5, random_seed=None):
         """
         Generate shadow for foreground object.
         
@@ -612,12 +605,16 @@ class ShadowGenerationModel:
             shadowfree_img (str | numpy.ndarray): The path to composite image or composite image in ndarray form.
             object_mask (str | numpy.ndarray): The path to foreground object mask or foreground object mask in ndarray form.
             number (int): Number of images to be inferenced. default: 5.
+            random_seed (int | None): Random seed for reproducibility; None leaves randomness unfixed.
         
         Returns: 
-            generated_images (list): A list of images with generated foreground shadows. Each image is in ndarray form with a shape of 512x512x3
+            list: A list of images with generated foreground shadows. Each image is in ndarray form with a shape of 512x512x3
 
         """
         
+        if random_seed is not None:
+            seed_everything(random_seed, verbose=False)
+
         test_dataset = TestDataset(
             shadowfree_img=shadowfree_img,
             object_mask=object_mask,

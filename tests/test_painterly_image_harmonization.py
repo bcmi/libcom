@@ -25,9 +25,9 @@ if __name__ == '__main__':
     phdiffres = PainterlyHarmonizationModel(device=phdiffres_gpu, model_type='PHDiffusion')
     for pair in test_set:
         comp_img, comp_mask = pair['composite'], pair['composite_mask']
-        phdnet_img = phd_net(comp_img, comp_mask)
-        phdiff_img = phdiff(comp_img, comp_mask, sample_steps=25)
-        phdiffres_img = phdiffres(comp_img, comp_mask, sample_steps=25)
+        phdnet_img = phd_net(comp_img, comp_mask, style_strength=0.9)
+        phdiff_img = phdiff(comp_img, comp_mask, sample_steps=25, style_strength=0.3)
+        phdiffres_img = phdiffres(comp_img, comp_mask, sample_steps=25, style_strength=0.3)
         
         img_name  = os.path.basename(comp_img).replace('.png', '.jpg')
         grid_img  = make_image_grid([comp_img, comp_mask, phdnet_img, phdiff_img, phdiffres_img])

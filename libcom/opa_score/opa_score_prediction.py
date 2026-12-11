@@ -89,7 +89,7 @@ class OPAScoreModel:
             composite_mask (str | numpy.ndarray): Mask of composite image which indicates the foreground object region in the composite image.
         
         Returns:
-            opa_score (float): Predicted opa score ranges from 0 to 1, where a larger score indicates more reasonable placement.
+            float: Predicted opa score ranges from 0 to 1, where a larger score indicates more reasonable placement.
 
         """
         inputs    = self.inputs_preprocess(composite_image, composite_mask)

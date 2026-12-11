@@ -165,17 +165,17 @@ class PHDNet(nn.Module):
         return results[1:]
     
     
-    def decode(self, comp, mask, enc_features):
+    def decode(self, comp, mask, enc_features, style_strength=0.8):
         width = height = enc_features[-1].size(-1)
         downsample_mask = self.downsample(mask, width, height)
-        t = adain_fg(enc_features[-1], downsample_mask)
+        t = style_strength * adain_fg(enc_features[-1], downsample_mask) + (1 - style_strength) * enc_features[-1]
         dec_feature = self.dec_1(t)
 
         for i in range(1,4):
             func = getattr(self, 'dec_{:d}'.format(i + 1))
             width = height = enc_features[-(i+1)].size(-1)
             downsample_mask = self.downsample(mask, width, height)
-            t = adain_fg(enc_features[-(i+1)], downsample_mask)
+            t = style_strength * adain_fg(enc_features[-(i+1)], downsample_mask) + (1 - style_strength) * enc_features[-(i+1)]
             dec_feature = func(torch.cat([dec_feature, t], dim=1))
 
         
@@ -194,9 +194,9 @@ class PHDNet(nn.Module):
         return image_upsample_tensor
 
 
-    def forward(self, comp, mask):
+    def forward(self, comp, mask, style_strength=0.8):
         comb_feats = self.encode_with_intermediate(comp)
-        final_output = self.decode(comp, mask, comb_feats)
+        final_output = self.decode(comp, mask, comb_feats, style_strength=style_strength)
 
         return final_output
 

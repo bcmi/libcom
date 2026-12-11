@@ -14,7 +14,7 @@ class PHDNet(nn.Module):
         self.netG = networks.PHDNet(self.netvgg, self.netDecoder)
 
 
-    def forward(self, comp, mask):
+    def forward(self, comp, mask, style_strength=0.8):
         """Employ generator to generate the output"""
         if len(comp.shape) == 3:
             comp = comp.unsqueeze(0)
@@ -23,7 +23,7 @@ class PHDNet(nn.Module):
         self.comp = comp.to(self.device)
         self.mask = mask.to(self.device)
         
-        output = self.netG(self.comp, self.mask)
+        output = self.netG(self.comp, self.mask, style_strength=style_strength)
         return output
 
 

@@ -64,10 +64,6 @@ class FOSScoreModel:
         self.build_data_transformer()
 
     def build_pretrained_model(self, weight_path):
-        """
-        Build pretrained model from path of weight.
-        """
-
         model = SingleScaleD(False)
         model.load_state_dict(torch.load(weight_path, map_location='cpu', weights_only=True), strict=True)
         self.model = model.to(self.device).eval()
@@ -172,7 +168,7 @@ class FOSScoreModel:
             foreground_mask (str | numpy.ndarray): Mask of foreground image which indicates the foreground object region in the foreground image. default: None.
         
         Returns:
-            fos_score (float): Predicted compatibility score between the given background image and the given foreground image.
+            float: Predicted compatibility score between the given background image and the given foreground image.
 
         """
         

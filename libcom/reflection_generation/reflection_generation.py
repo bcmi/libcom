@@ -136,13 +136,7 @@ class ReflectionGenerationModel:
 
     def background_blending(self, decoded, composite_image, composite_mask,
                             blur_sigma=8.0, alpha_gain=1.3):
-        """Alpha-blend using the predicted reflection probability mask.
-
-        The mask is obtained by applying sigmoid to the fourth-channel logits
-        and remains continuous, without binarization. Regions where the mask
-        approaches zero largely retain the original image, without foreground
-        exclusion.
-        """
+   
         width, height = 512, 512
 
         decoded = cv2.cvtColor(decoded, cv2.COLOR_BGR2RGB)
@@ -219,7 +213,7 @@ class ReflectionGenerationModel:
     
 
     @torch.no_grad()
-    def __call__(self, composite_image, composite_mask, number=5, seed=42):
+    def __call__(self, composite_image, composite_mask, number=5, random_seed=None):
         """
         Generate reflection for foreground object.
         
@@ -227,13 +221,14 @@ class ReflectionGenerationModel:
             composite_img (str | numpy.ndarray): The path to composite image or composite image in ndarray form.
             composite_mask (str | numpy.ndarray): The path to foreground object mask or foreground object mask in ndarray form.
             number (int): Number of images to be inferenced. default: 5.
-            seed: Random Seed is used to reproduce results and same seed will lead to same results. 
+            random_seed (int | None): Random seed for reproducibility; None leaves randomness unfixed.
         
         Returns: 
-            generated_images (list): A list of images with generated foreground reflections. Each image is in ndarray form with a shape of 512x512x3
+            list: A list of images with generated foreground reflections. Each image is in ndarray form with a shape of 512x512x3
 
         """
-        seed_everything(seed, verbose=False)
+        if random_seed is not None:
+            seed_everything(random_seed, verbose=False)
         inputs = self.inputs_preprocess(composite_image, composite_mask)
         preds = []
         for _ in range(number):

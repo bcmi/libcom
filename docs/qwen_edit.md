@@ -14,4 +14,4 @@ The pose and view of foreground stay unchanged. We have tried adjusting the pose
 
 
 
-Qwen-Image-2.1 takes in a background image with red bounding box and a reference foreground, producing a composite image. We add task-specific LoRA adapters and prompts for artistic background images and photorealistic background images.
+Qwen-Image-2.1 takes in a background image with red bounding box and a reference foreground, producing a composite image. We add task-specific LoRA adapters and prompts for artistic background images and photorealistic background images (keeping foreground lighting or not). 

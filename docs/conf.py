@@ -24,8 +24,8 @@ sys.path.insert(0, os.path.abspath('..'))
 project = 'Libcom'
 copyright = '2023, BCMI Lab'
 author = 'BCMI Lab'
-version = '0.1.0'
-release = '0.1'
+version = '0.2.2'
+release = '0.2.2'
 
 # -- General configuration ---------------------------------------------------
 

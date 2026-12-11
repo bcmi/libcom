@@ -14,7 +14,9 @@ Painterly image harmonization aims to harmonize the inserted foreground in an ar
 
 ![painterly_image_harmonization_PHDNet](../resources/painterly_image_harmonization_PHDNet.jpg)
 
-The original PHDNet harmonizes the composite image in both spatial and frequency domain. Here, we remove the frequency-related modules for faster speed, so the model only harmonizes the composite image in the spatial domain. In the U-Net generator, AdaIN is applied to multi-scale encoder feature maps to align the feature statistics between foreground feature map and background feature map. The discriminator is used to make the foreground indistinguishable from the background, which can help remove the artifacts. 
+The original PHDNet harmonizes the composite image in both spatial and frequency domain. Here, we remove the frequency-related modules for faster speed, so the model only harmonizes the composite image in the spatial domain. In the U-Net generator, AdaIN is applied to multi-scale encoder feature maps to align the feature statistics between foreground feature map and background feature map. The discriminator is used to make the foreground indistinguishable from the background, which can help remove the artifacts. The result is blended with the composite image using the predicted attention map. 
+
+Note that the encoder feature maps after AdaIn is combined with the original encoder feature maps with combination coefficient, before fed into the decoder. The style strength is controlled by the combination coefficient. The smaller the ratio of original encoder feature maps,  the larger the stylization degree (style strength). 
 
 **PHDiffusion**:
 
@@ -29,4 +31,6 @@ The original PHDNet harmonizes the composite image in both spatial and frequency
 
 ![painterly_image_harmonization_PHDiffusion](../resources/painterly_image_harmonization_PHDiffusion.jpg)
 
-Painterly Harmonization Diffusion model (PHDiffusion) is built upon pretrained stable diffusion, with additional lightweight adaptive encoder and Dual Encoder Fusion (DEF) module. The adaptive encoder takes in composite image and foreground mask, providing conditional information for stable diffusion. The adaptive encoder and the DEF module first harmonize the foreground features within each encoder (U-Net encoder and adaptive encoder). Then, the harmonizes foreground features from both encoders are combined to guide the harmonization process. 
+Painterly Harmonization Diffusion model (PHDiffusion) is built upon pretrained stable diffusion, with additional lightweight adaptive encoder and Dual Encoder Fusion (DEF) module. The adaptive encoder takes in composite image and foreground mask, providing conditional information for stable diffusion. The adaptive encoder and the DEF module first harmonize the foreground features within each encoder (U-Net encoder and adaptive encoder). Then, the harmonizes foreground features from both encoders are combined to guide the harmonization process. The decoded PHDiffusion result is blended with the composite image using the foreground mask. 
+
+The style strength is controlled by the denoising strength. The larger the denoising strength of diffusion model, the larger the stylization degree (style strength). 

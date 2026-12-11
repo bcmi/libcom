@@ -192,8 +192,10 @@ class FOPAHeatMapModel:
             composite_num: the number of composite images with the highest score
 
         Returns:
-            box_list: the path of concatenated background image, foreground image and corresponding heatmap
-            heatmap_list: the path of heatmaps
+            tuple[list[list[int]], list[str]]: A tuple containing:
+
+                - **box_list**: Selected bounding boxes in [x, y, width, height] format.
+                - **heatmap_list**: Paths to the heatmaps for the foreground scales.
 
         """
         scaled_fg_dir, scaled_mask_dir, csv_file = prepare_multi_fg_scales(cache_dir, foreground_image, foreground_mask, background_image, fg_scale_num)

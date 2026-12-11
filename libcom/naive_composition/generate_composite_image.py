@@ -17,9 +17,11 @@ def get_composite_image(foreground_image, foreground_mask, background_image, bbo
         option (str): 'none', 'gaussian', or 'poisson'. Image blending method. default: None.
 
     Returns:
-        composite_image (numpy.ndarray): Generated composite image with the same resolution as input background image.
-        composite_mask (numpy.ndarray): Generated composite mask with the same resolution as composite image.
-            Grayscale mask values are preserved. For 'none', they are used as alpha values.
+        tuple[numpy.ndarray, numpy.ndarray]: A tuple containing:
+
+            - **composite_image**: Generated composite image with the same resolution as the input background image.
+            - **composite_mask**: Generated mask with the same resolution as the composite image.
+              Grayscale mask values are preserved. For 'none', they are used as alpha values.
     
     Examples:
         >>> from libcom import get_composite_image

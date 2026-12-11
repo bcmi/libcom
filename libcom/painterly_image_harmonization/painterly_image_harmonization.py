@@ -116,8 +116,9 @@ class PainterlyHarmonizationModel:
 
     def build_data_transformer(self):
         self.image_size = 512
+        self.resize = transforms.Resize((self.image_size, self.image_size))
         self.transformer = transforms.Compose([
-            transforms.Resize((self.image_size, self.image_size)),
+            self.resize,
             transforms.ToTensor(),
             transforms.Normalize((0.5, 0.5, 0.5), (0.5, 0.5, 0.5))
         ])
@@ -145,14 +146,14 @@ class PainterlyHarmonizationModel:
         return outputs
     
     @torch.no_grad()
-    def PHDNet_inference(self, composite_image, composite_mask):
+    def PHDNet_inference(self, composite_image, composite_mask, style_strength=0.8):
         comp, mask = self.inputs_preprocess(composite_image, composite_mask)
-        outputs    = self.model(comp, mask)
+        outputs    = self.model(comp, mask, style_strength=style_strength)
         preds      = self.outputs_postprocess(outputs)
         return preds
     
     @torch.no_grad()
-    def __call__(self, composite_image, composite_mask, sample_steps=50, strength=0.2, random_seed=None):
+    def __call__(self, composite_image, composite_mask, sample_steps=50, style_strength=None, random_seed=None):
         """
         Generating the harmonized image for the given composite image and the corresponding composite mask.
 
@@ -160,19 +161,27 @@ class PainterlyHarmonizationModel:
             composite_image (str | numpy.ndarray): The path to the composite image or the composite image in ndarray form.
             composite_mask (str | numpy.ndarray): The path to the composite mask or the composite mask in ndarray form.
             sample_steps (int): Default total step in the inference process of PHDiffusion.
-            strength (float): A hyper-parameter that decides the total step (strength * sample_steps) for PHDiffusion.
+            style_strength (float | None): For PHDiffusion, determines the total steps
+                (style_strength * sample_steps), defaulting to 0.2. For PHDNet,
+                defaults to 0.8 and blends the decoder's input features with their AdaIN-transformed versions.
+            random_seed (int | None): Random seed for PHDiffusion; None leaves randomness unfixed.
 
         Returns:
-            preds (numpy.ndarray): Generated harmonized image for the given composite image and the corresponding composite mask, with BGR channel.
+            numpy.ndarray: Generated harmonized image with BGR channels.
 
         """
         if self.model_type == 'PHDNet':
-            return self.PHDNet_inference(composite_image, composite_mask)
-        if random_seed != None:
+            if style_strength is None:
+                style_strength = 0.8
+            return self.PHDNet_inference(composite_image, composite_mask, style_strength=style_strength)
+        if style_strength is None:
+            style_strength = 0.2
+        if random_seed is not None:
             seed_everything(random_seed, verbose=False)
+        composite_image = read_image_pil(composite_image)
         comp, mask = self.inputs_preprocess(composite_image, composite_mask)
         self.scheduler.set_timesteps(sample_steps, device=self.device)
-        init_timestep = min(int(sample_steps * strength), sample_steps)
+        init_timestep = min(int(sample_steps * style_strength), sample_steps)
         t_start       = max(sample_steps - init_timestep, 0)
         timesteps     = self.scheduler.timesteps[t_start:]
         
@@ -210,5 +219,8 @@ class PainterlyHarmonizationModel:
 
         x_samples_ddim = self.model.decode_first_stage(latents)
         preds = self.outputs_postprocess(x_samples_ddim)
+        composite = pil_to_opencv(self.resize(composite_image))
+        alpha = mask[0].permute(1, 2, 0).cpu().numpy()
+        preds = np.rint(preds * alpha + composite * (1 - alpha)).astype(np.uint8)
         return preds
 

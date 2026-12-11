@@ -163,55 +163,12 @@ def resolve_lora_path(lora_name, lora_path=None, lora_root=None):
 
 class QwenScoreModel:
     """
-    Qwen3-VL based score prediction model for composition quality assessment.
-
-    Three task options are supported, each backed by its own LoRA adapter:
-
-    ==================  =========  ===============================  ==================
-    model_type          task       default LoRA directory           default max_pixels
-    ==================  =========  ===============================  ==================
-    ``QwenVL-OPA``      OPA        ``lora_opa_qwen3_4k_highres``    802816
-    ``QwenVL-FOS``      FOS        ``lora_fos_qwen3_4k_highres``    802816
-    ``QwenVL-Harmony``  Harmony    ``lora_harmony_highres``         802816
-    ==================  =========  ===============================  ==================
-
-    The score is P('1') of the answer token: the last position of the prompt is fed
-    through the LM head, and the logits of the digits '0'/'1' are softmax-normalized.
-    This is the same scoring protocol used during training / evaluation, so the score
-    ranges from 0 to 1 and is directly comparable to ``OPAScoreModel`` etc.
-
-    Test-time augmentation is OFF by default (``enable_tta=False``), so scoring uses
-    one forward pass. Enable it with ``enable_tta=True`` to use the multi-view TTA
-    used for the reported benchmark numbers. Each task uses the view set that won
-    on the validation set:
-
-    - ``QwenVL-OPA`` / ``QwenVL-FOS``: orig + horizontal flip + 1.1x zoom, **mean**
-    - ``QwenVL-Harmony``: orig + 1.1x zoom + 1.2x zoom, **median**
-      (flipping rotates the light direction, so it is dropped for the illumination task;
-      the median also vetoes the weakest single view, which is the original image)
-
-    TTA costs 3 forward passes. Single-view inference is faster, but validation
-    accuracy can be lower: e.g. Harmony 0.6951 vs 0.7309 Acc.
+    Qwen3-VL based score prediction model for composition quality assessment. Three task options are supported, each backed by its own LoRA adapter. 
 
     Args:
         device (str | torch.device): gpu id
         model_type (str): one of ``QwenVL-OPA`` / ``QwenVL-FOS`` / ``QwenVL-Harmony``
         kwargs (dict): other parameters for building model
-
-            - ``base_model`` (str): base VLM path or HuggingFace id.
-              Default: ``$LIBCOM_QWEN_BASE_MODEL`` or ``<model_dir>/pretrained_models/Qwen3-VL-8B-Instruct``.
-            - ``lora_path`` (str): explicit LoRA adapter directory (overrides model_type default).
-            - ``lora_root`` (str): directory that contains the LoRA sub-directories.
-            - ``max_pixels`` (int): max pixels per input image. Default follows the
-              adapter: 802816 for all three tasks (OPA / FOS / Harmony), so that the
-              three scores share the same input-resolution setting. Override only if you
-              know the matching training setting.
-            - ``enable_tta`` (bool): whether to apply multi-view TTA, default False.
-              Set True to enable multi-view inference.
-            - ``tta_agg`` (str): override the aggregation of TTA views, ``'mean'`` or
-              ``'median'``. Default follows the task (mean for OPA/FOS, median for Harmony).
-            - ``device_map`` (str): passed to ``from_pretrained`` when set (e.g. ``'auto'``).
-            - ``use_cache`` (bool): default True (inference only).
 
     Examples:
         >>> from libcom import QwenScoreModel
@@ -292,7 +249,6 @@ class QwenScoreModel:
         return self.encode_images(image, mask)
 
     def encode_images(self, image, mask):
-        '''Encode PIL images and return the processor outputs and prompt length.'''
         user_msg = {
             'role': 'user',
             'content': [
@@ -315,7 +271,6 @@ class QwenScoreModel:
 
     @torch.no_grad()
     def score_single(self, image, mask):
-        '''Score one image and mask with a single forward pass, without TTA.'''
         inputs, prompt_len = self.encode_images(image, mask)
         device = next(self.model.parameters()).device
         inputs = {k: v.to(device) for k, v in inputs.items()}
@@ -334,15 +289,8 @@ class QwenScoreModel:
                 indicates the foreground object region in the composite image.
 
         Returns:
-            score (float): Predicted score ranges from 0 to 1, where a larger score means
+            float: Predicted score ranges from 0 to 1, where a larger score means
             the composition is more likely to be judged as reasonable by the corresponding task.
-
-        Note:
-            TTA is disabled by default, so scoring uses one forward pass. Set
-            ``enable_tta=True`` to run three views and aggregate their scores.
-            OPA and FOS average the original, horizontally flipped, and 1.1x
-            zoomed views. Harmony takes the median of the original, 1.1x,
-            and 1.2x zoomed views.
 
         """
         image = read_image_pil(composite_image)

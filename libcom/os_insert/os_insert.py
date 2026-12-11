@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Literal
 
 import os
+import secrets
 from PIL import Image
 
 import cv2
@@ -43,22 +44,10 @@ class OSInsertConfig:
 
 class OSInsertModel:
     """
-    High-level OSInsert interface.
 
     This model provides a unified interface for object insertion with two modes:
     conservative and aggressive. It internally combines multiple sub-models such
     as InsertAnything, ObjectStitch, and SAM.
-
-    Modes:
-
-    - ``aggressive``:
-        ObjectStitch + SAM + InsertAnything pipeline.
-        Suitable for more complex and flexible compositions.
-
-    - ``conservative``:
-        Directly uses background + bbox to generate mask,
-        then performs insertion via InsertAnything.
-        Faster and more stable.
 
     Args:
         device (str): Device to run the model on (e.g., "cuda:0", "cpu").
@@ -81,12 +70,6 @@ class OSInsertModel:
         ia_lora_path (str | Path | None):
             Path to LoRA weights for InsertAnything.
 
-    Notes
-    -----
-    - InsertAnything is initialized during class construction.
-    - ObjectStitch and SAM are lazily initialized (unless
-      ``eager_aggressive_init=True``), and then cached for reuse.
-    - Conservative mode does not require ObjectStitch.
 
     Examples:
         >>> import cv2
@@ -244,7 +227,7 @@ class OSInsertModel:
         mode: Literal["aggressive", "conservative"] = "conservative",
         cleanup_intermediate: bool = True,
         verbose: bool = False,
-        seed: int = 123,
+        random_seed: int | None = None,
         strength: float = 1.0,
         split_ratio: float = 0.5,
     ) -> np.ndarray | None:
@@ -273,13 +256,15 @@ class OSInsertModel:
         verbose:
             If True, save intermediate artifacts into ``result_dir/intermediates``.
             Default False (do not save intermediates).
-        seed:
-            Random seed for InsertAnything.
+        random_seed:
+            Random seed for reproducibility; None chooses a random seed for each call.
         strength:
             InsertAnything strength parameter.
 
-        Returns:
-            Generated composited image (np.array): The inserted result.
+        Returns
+        -------
+        np.ndarray or None
+            The generated composited image.
         """
 
         if mode not in {"aggressive", "conservative"}:
@@ -299,8 +284,9 @@ class OSInsertModel:
         if verbose:
             os.makedirs(intermediates_dir, exist_ok=True)
 
-        # InsertAnything expects a list of seeds.
-        seeds = [seed]
+        if random_seed is None:
+            random_seed = secrets.randbits(32)
+        seeds = [random_seed]
 
         # Load background once; used by both modes.
         bg = cv2.imread(str(background_path))
@@ -334,7 +320,7 @@ class OSInsertModel:
                 model=os_model,
                 sampler=os_sampler,
                 device=self.config.device,
-                seed=seed,
+                seed=random_seed,
             )
 
             # 2) SAM mask on top of ObjectStitch composite (in-memory).
@@ -424,7 +410,7 @@ class OSInsertModel:
         bbox_xyxy: tuple[int, int, int, int],
         mode: Literal["aggressive", "conservative"] = "conservative",
         verbose: bool = False,
-        seed: int = 123,
+        random_seed: int | None = None,
         strength: float = 1.0,
         split_ratio: float = 0.5,
         save_path: str | Path | None = None,
@@ -440,8 +426,9 @@ class OSInsertModel:
             inter_dir = Path(save_path) / "intermediates"
             os.makedirs(inter_dir, exist_ok=True)
 
-        # InsertAnything expects a list of seeds.
-        seeds = [seed]
+        if random_seed is None:
+            random_seed = secrets.randbits(32)
+        seeds = [random_seed]
 
         if mode == "aggressive":
             os_model, os_sampler = self._get_objectstitch_model_and_sampler()
@@ -453,7 +440,7 @@ class OSInsertModel:
                 model=os_model,
                 sampler=os_sampler,
                 device=self.config.device,
-                seed=seed,
+                seed=random_seed,
             )
 
             predictor = self._get_sam_predictor()

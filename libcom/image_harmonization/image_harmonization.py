@@ -135,7 +135,7 @@ class ImageHarmonizationModel:
             **kwargs: Extra parameters for inference (e.g., steps=4, resolution=1024 for LBM).
 
         Returns:
-            harmonized_image (np.array): The harmonized result.
+            numpy.ndarray: The harmonized result.
         
         """
         if self.model_type == 'LBM':
