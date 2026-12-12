@@ -17,11 +17,9 @@ def get_composite_image(foreground_image, foreground_mask, background_image, bbo
         option (str): 'none', 'gaussian', or 'poisson'. Image blending method. default: None.
 
     Returns:
-        tuple[numpy.ndarray, numpy.ndarray]: A tuple containing:
-
-            - **composite_image**: Generated composite image with the same resolution as the input background image.
-            - **composite_mask**: Generated mask with the same resolution as the composite image.
-              Grayscale mask values are preserved. For 'none', they are used as alpha values.
+        composite_image (numpy.ndarray): Generated composite image with the same resolution as input background image.
+        composite_mask (numpy.ndarray): Generated composite mask with the same resolution as composite image.
+            Grayscale mask values are preserved. For 'none', they are used as alpha values.
     
     Examples:
         >>> from libcom import get_composite_image
@@ -113,9 +111,15 @@ def gaussian_composite_image(bg_img, fg_img, fg_mask, bbox, kernel_ratio=0.02):
 def poisson_composite_image(bg_img, fg_img, fg_mask, bbox, clone_method=cv2.NORMAL_CLONE):
     fg_region, fg_mask = crop_and_resize_foreground(fg_img, fg_mask, bbox)
     x1, y1, x2, y2 = bbox
-    center    = (x1+x2)//2, (y1+y2)//2
-    clone_mask = fg_mask.copy()
-    comp_img   = cv2.seamlessClone(fg_region, bg_img, clone_mask, center, clone_method)
+    padding = 1
+    padded_bg = cv2.copyMakeBorder(bg_img, padding, padding, padding, padding, cv2.BORDER_REPLICATE)
+    padded_fg = cv2.copyMakeBorder(fg_region, padding, padding, padding, padding, cv2.BORDER_REPLICATE)
+    clone_mask = cv2.copyMakeBorder(fg_mask, padding, padding, padding, padding, cv2.BORDER_CONSTANT, value=0)
+    mask_x, mask_y, mask_width, mask_height = cv2.boundingRect(fg_mask)
+    # seamlessClone centers the mask's nonzero bounding rectangle, not the full source image.
+    center = (x1 + mask_x + mask_width // 2 + padding, y1 + mask_y + mask_height // 2 + padding)
+    comp_img   = cv2.seamlessClone(padded_fg, padded_bg, clone_mask, center, clone_method)
+    comp_img   = comp_img[padding:-padding, padding:-padding].copy()
     comp_mask = np.zeros((bg_img.shape[0], bg_img.shape[1]), dtype=np.uint8) 
     comp_mask[y1:y2, x1:x2] = fg_mask
     return comp_img, comp_mask
