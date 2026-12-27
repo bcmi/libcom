@@ -21,7 +21,7 @@
 
 ## Introduction
 
-**_libcom_ (the library of image composition) is an image composition toolbox.** The goal of [image composition](https://github.com/bcmi/Awesome-Image-Composition) ([object insertion](https://github.com/bcmi/Awesome-Object-Insertion)) is inserting one foreground into a background image to get a realistic composite image, by addressing the inconsistencies (appearance, geometry, and semantic inconsistency) between foreground and background. Generally speaking, image composition could be used to combine the visual elements from different images.
+**_libcom_ (the library of image composition) is an image composition toolbox.** The goal of **image composition/compositing** or **object/subject insertion/addition/compositing** is inserting one foreground into a background image to get a realistic composite image, by addressing the inconsistencies (appearance, geometry, and semantic inconsistency) between foreground and background. Generally speaking, image composition could be used to combine the visual elements from different images.
 
 <div align="center">
 </br>
@@ -33,7 +33,7 @@
 **The ultimate goal of this library is solving all the problems related to image composition with simple `import libcom`.** 
 Welcome to follow WeChat public account ["Newly AIGCer"](https://www.ustcnewly.com/blog.html) or Zhihu Column ["Newly CVer"](https://www.zhihu.com/column/c_1333918224900206592) to get the latest information about image composition! 
 
-**Welcome to recommend your self-developed models or models you have tested by opening an issue. If a model delivers outstanding and stable performance, we will consider integrating it into libcom.**
+**Welcome to recommend your self-developed models or models you have tested by opening an issue. If a model delivers outstanding and stable performance, we will consider integrating it into libcom.** If you are interested in the research area of image composition, feel free to scan the [QR code](https://raw.githubusercontent.com/bcmi/libcom/refs/heads/main/resources/QQImage_1798363393561_6968590651310188391.jpg) and join the QQ group.
 
 **If you specialize in model inference acceleration, we welcome both voluntary and paid collaborations. Please contact us at ustcnewly@sjtu.edu.cn.**
 
@@ -67,7 +67,7 @@ Please refer to [[Installation]](https://github.com/bcmi/libcom/blob/main/docs/g
 
 ## Online Workbench
 
-We have built the [image composition workbench](https://libcom.ustcnewly.com/) based on our Libcom toolbox. The interface is as follows:
+We have built the [image editing workbench](https://libcom.ustcnewly.com/) based on our Libcom toolbox. The interface is as follows:
 
 <div align="center">
 </br>
